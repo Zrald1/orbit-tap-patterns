@@ -1,0 +1,59 @@
+# Gradle files
+.gradle/
+build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Log/OS Files
+*.log
+.DS_Store
+
+# Android Studio generated files and folders
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+output.json
+
+# IntelliJ
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Keystore files
+*.jks
+*.keystore
+
+# Google Services (e.g. APIs or Firebase)
+google-services.json
+
+# Android Profiling
+*.hprof
+
+# Agent/session state and local verification artifacts
+.devin/
+.kotlin/
+__pycache__/
+simulation-output/
+vps-survey.json
+vps-domains.txt
+nginx-philtorah-current.txt
+*-test.log
+*-simulation.log
+vps-deploy*.log
+nginx-orbit-configure.log
+reconnect-test.log
+scale-test.log
+wss-test.log
+
+# One-off local migration and infrastructure-operation scripts
+patch_*.py
+setup_android_flavor.py
+configure_orbit_nginx.py
+inspect_vps_domains.py
+ssh_exec.py
+survey_vps.py
+deploy_orbit_server.py
