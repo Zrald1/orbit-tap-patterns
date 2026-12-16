@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.example.orbittap"
-    compileSdk = 35
+    compileSdk = 36
 
     val releaseStoreFilePath = System.getenv("RELEASE_KEYSTORE_FILE").orEmpty()
     val releaseStorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD").orEmpty()
@@ -29,9 +29,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.orbittap"
+        applicationId = "com.orbittap.pattern"
         minSdk = 35
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 

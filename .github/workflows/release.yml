@@ -32,7 +32,7 @@ jobs:
       - name: Install required Android SDK packages
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -53,16 +53,26 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --console=plain assembleAndroidRelease assemblePicoRelease
+          ./gradlew --console=plain bundleAndroidRelease assembleAndroidRelease assemblePicoRelease
 
       - name: Verify release artifacts
         run: |
+          test -f app/build/outputs/bundle/androidRelease/app-android-release.aab
           test -f app/build/outputs/apk/android/release/app-android-release.apk
           test -f app/build/outputs/apk/pico/release/app-pico-release.apk
+          ls -lh app/build/outputs/bundle/androidRelease/app-android-release.aab
           ls -lh app/build/outputs/apk/android/release/app-android-release.apk
           ls -lh app/build/outputs/apk/pico/release/app-pico-release.apk
 
-      - name: Upload Android release artifact
+      - name: Upload Android Play App Bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-tap-android-release-aab
+          path: app/build/outputs/bundle/androidRelease/app-android-release.aab
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload Android release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: orbit-tap-android-release-apk
@@ -85,13 +95,15 @@ jobs:
         run: |
           if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
             gh release upload "${{ github.ref_name }}" \
+              app/build/outputs/bundle/androidRelease/app-android-release.aab \
               app/build/outputs/apk/android/release/app-android-release.apk \
               app/build/outputs/apk/pico/release/app-pico-release.apk \
               --clobber
           else
             gh release create "${{ github.ref_name }}" \
+              app/build/outputs/bundle/androidRelease/app-android-release.aab \
               app/build/outputs/apk/android/release/app-android-release.apk \
               app/build/outputs/apk/pico/release/app-pico-release.apk \
               --title "Orbit Tap Patterns ${{ github.ref_name }}" \
-              --notes "Signed Android and PICO release APKs built by GitHub Actions."
+              --notes "Signed Google Play Android App Bundle plus Android and PICO release APKs built by GitHub Actions."
           fi
