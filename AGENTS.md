@@ -13,3 +13,9 @@
 - Best Use of Frontier Models is not currently plausible: that category requires frontier AI models integrated into the spatial experience itself, not merely used as coding assistance.
 - The submission APK and repository must remain available and unchanged after submission until winners are announced, so do not final-submit until the final release artifact and repository state are frozen.
 - Hackathon APK submission is separate from Google Play distribution: the hackathon requires an installable PICO APK release, while Google Play requires an Android AAB and current target API compliance.
+## Emulator verification workflow
+
+- PICO visual verification can be automated with pico-cli emulator input tap; a controller tap followed by an eye-hand tap has successfully entered gameplay when a single tap only hovered.
+- Debug-theme state can be seeded on emulator-5554 with 
+un-as com.orbittap.pattern writes to /data/data/com.orbittap.pattern/shared_prefs/orbittap_scores.xml; force-stop and relaunch afterward.
+- The standard Android emulator may fail to boot when the host disk is low; check the emulator process output for hasSufficientDiskSpace before treating the app as broken.
