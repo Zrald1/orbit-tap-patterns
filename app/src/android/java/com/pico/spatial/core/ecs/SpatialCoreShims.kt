@@ -10,6 +10,8 @@ class AttachmentPanelComponent {
 
 class TransformComponent {
     fun setPosition(position: Vector3) = Unit
+
+    fun setScaleVector(scale: Vector3) = Unit
 }
 
 class ComponentStore {
@@ -22,4 +24,8 @@ class Entity {
     fun addChild(child: Entity) = Unit
 
     fun destroy() = Unit
+
+    companion object {
+        suspend fun loadSuspend(uri: String): Entity = Entity()
+    }
 }

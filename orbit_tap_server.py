@@ -41,6 +41,44 @@ def public_player(key):
     }
 
 
+def player_stats(row):
+    return int(row.get("bestLevel", 1) or 1), int(row.get("bestScore", 0) or 0)
+
+
+def world_record_payload():
+    best_key = None
+    best_stats = (0, -1)
+    for key, row in players_db.items():
+        stats = player_stats(row)
+        if stats > best_stats:
+            best_key = key
+            best_stats = stats
+    if best_key is None or best_stats[0] <= 1 and best_stats[1] <= 0:
+        return None
+    row = players_db.get(best_key, {})
+    return {
+        "name": row.get("name", best_key),
+        "country": row.get("country", "Unknown"),
+        "level": best_stats[0],
+        "score": best_stats[1],
+    }
+
+
+async def broadcast_world_record():
+    payload = {"type": "world_record", "worldRecord": world_record_payload()}
+    for key in list(connections):
+        await send(key, payload)
+
+
+def update_player_best(key, level, score):
+    before = world_record_payload()
+    row = players_db.setdefault(key, {"name": key, "country": "Unknown", "friends": [], "bestScore": 0, "bestLevel": 1})
+    row["bestScore"] = max(int(row.get("bestScore", 0) or 0), max(0, min(int(score or 0), 999999)))
+    row["bestLevel"] = max(int(row.get("bestLevel", 1) or 1), max(1, min(int(level or 1), 999)))
+    mark_dirty()
+    return before != world_record_payload()
+
+
 def load_db():
     global players_db
     try:
@@ -97,6 +135,7 @@ def roster_payload(key):
         "type": "roster",
         "players": [public_player(item) for item in everyone[:80]],
         "friends": [public_player(item) for item in friend_keys if item in players_db],
+        "worldRecord": world_record_payload(),
     }
 
 
@@ -324,6 +363,19 @@ async def handle_message(key, ws, message):
         await announce_match(match)
         return
 
+    if msg_type == "solo_result":
+        level = int(message.get("level", 1) or 1)
+        score = int(message.get("score", 0) or 0)
+        record_changed = update_player_best(key, level, score)
+        await send_ws(ws, {
+            "type": "solo_result_ok",
+            "player": public_player(key),
+            "worldRecord": world_record_payload(),
+        })
+        if record_changed:
+            await broadcast_world_record()
+        return
+
     if msg_type == "progress":
         match_id = str(message.get("matchId", ""))
         match = matches.get(match_id)
@@ -343,9 +395,7 @@ async def handle_message(key, ws, message):
             "activeTile": active_tile,
         }
         match.setdefault("progress", {})[key] = progress
-        players_db[key]["bestScore"] = max(int(players_db[key].get("bestScore", 0) or 0), score)
-        players_db[key]["bestLevel"] = max(int(players_db[key].get("bestLevel", 1) or 1), level)
-        mark_dirty()
+        record_changed = update_player_best(key, level, score)
         opponent_key = other_player(match, key)
         await send(opponent_key, {
             "type": "opponent_progress",
@@ -356,6 +406,8 @@ async def handle_message(key, ws, message):
             "step": step,
             "activeTile": active_tile,
         })
+        if record_changed:
+            await broadcast_world_record()
         return
 
     if msg_type == "eliminated":
@@ -415,6 +467,7 @@ async def connection_handler(websocket, path=None):
             "type": "hello_ok",
             "player": public_player(key),
             "serverNow": int(time.time() * 1000),
+            "worldRecord": world_record_payload(),
         })
         await send_ws(websocket, roster_payload(key))
         active_match = matches.get(row.get("matchId"))

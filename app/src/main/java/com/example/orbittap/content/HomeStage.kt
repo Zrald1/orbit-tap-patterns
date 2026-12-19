@@ -2,12 +2,21 @@ package com.example.orbittap.content
 
 import android.content.Context
 import android.media.SoundPool
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,8 +39,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +57,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.orbittap.R
+import com.example.orbittap.themes.LocalOrbitTheme
+import com.example.orbittap.themes.OrbitMotif
+import com.example.orbittap.themes.OrbitThemeBackdrop
+import com.example.orbittap.themes.OrbitThemes
+import com.example.orbittap.themes.PlayerIdentity
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
@@ -70,27 +91,27 @@ private val LeaderboardBlue = Color(0xFF277DA1)
 private val ShieldBlue = Color(0xFF35A7FF)
 
 private val TilePalette = listOf(
-    Color(0xFF54BFE8),
-    Color(0xFF55D6B0),
-    Color(0xFF9A88F2),
-    Color(0xFFF48AB8),
-    Color(0xFFE85DD8),
-    Color(0xFFF59B72),
-    Color(0xFF63CDE3),
-    Color(0xFF7ED585),
-    Color(0xFFB493EA),
-    Color(0xFF4CC9F0),
-    Color(0xFF80ED99),
-    Color(0xFFC77DFF),
-    Color(0xFFFF8FAB),
-    Color(0xFFFFB703),
-    Color(0xFF90E0EF),
-    Color(0xFFF15BB5),
-    Color(0xFF00BBF9),
-    Color(0xFF9B5DE5),
-    Color(0xFF00F5D4),
-    Color(0xFFFEE440),
-    Color(0xFFF9844A),
+    Color(0xFF09A8D8),
+    Color(0xFF20C98A),
+    Color(0xFF8A34E6),
+    Color(0xFFF24479),
+    Color(0xFFE02FC8),
+    Color(0xFFFF991E),
+    Color(0xFF19C7C0),
+    Color(0xFF7ED321),
+    Color(0xFFA483F4),
+    Color(0xFF00B9E8),
+    Color(0xFF42D96B),
+    Color(0xFFB13BFF),
+    Color(0xFFFF4F93),
+    Color(0xFFFFB300),
+    Color(0xFF38D8F0),
+    Color(0xFFE93CA9),
+    Color(0xFF0091EA),
+    Color(0xFF8F45E8),
+    Color(0xFF00D6B8),
+    Color(0xFFF2D72E),
+    Color(0xFFFF7438),
 )
 
 private val CorrectPraises = listOf(
@@ -325,6 +346,101 @@ private fun withNewScore(entries: List<ScoreEntry>, entry: ScoreEntry): List<Sco
         .sortedWith(compareByDescending<ScoreEntry> { it.score }.thenByDescending { it.level })
         .take(5)
 
+private fun blendColor(start: Color, end: Color, fraction: Float): Color {
+    val amount = fraction.coerceIn(0f, 1f)
+    return Color(
+        red = start.red + (end.red - start.red) * amount,
+        green = start.green + (end.green - start.green) * amount,
+        blue = start.blue + (end.blue - start.blue) * amount,
+        alpha = start.alpha + (end.alpha - start.alpha) * amount,
+    )
+}
+
+private fun clayBrush(color: Color): Brush = Brush.verticalGradient(
+    listOf(
+        blendColor(color, Color.White, 0.38f),
+        color,
+        blendColor(color, Color.Black, 0.18f),
+    ),
+)
+
+@Composable
+private fun ClaySurface(
+    color: Color,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(24.dp),
+    enabled: Boolean = true,
+    borderWidthDp: Int = 2,
+    borderColor: Color = Color.White.copy(alpha = 0.42f),
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "clayPressScale",
+    )
+    val elevation by animateFloatAsState(
+        targetValue = if (pressed) 3f else 10f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "clayPressElevation",
+    )
+    var surfaceModifier = modifier
+        .scale(pressScale)
+        .shadow(elevation.dp, shape, clip = false)
+        .clip(shape)
+        .background(clayBrush(color))
+        .border(borderWidthDp.dp, borderColor, shape)
+    if (onClick != null) {
+        surfaceModifier = surfaceModifier.clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        )
+    }
+    Box(
+        modifier = surfaceModifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.48f)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.06f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.42f)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.20f),
+                        ),
+                    ),
+                ),
+        )
+        content()
+    }
+}
+
 @Composable
 private fun MenuButton(
     label: String,
@@ -334,17 +450,25 @@ private fun MenuButton(
     heightDp: Int = 62,
     fontSizeSp: Int = 20,
 ) {
-    Button(
-        onClick = onClick,
-        size = ButtonDefaults.Regular,
-        shape = RoundedCornerShape(28.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = SoftWhite),
+    val theme = LocalOrbitTheme.current
+    ClaySurface(
+        color = color,
+        shape = RoundedCornerShape((heightDp / 2).dp),
+        borderWidthDp = 3,
+        borderColor = theme.hudBorder.copy(alpha = 0.72f),
         modifier = Modifier
             .width(widthDp.dp)
             .height(heightDp.dp)
             .semantics { contentDescription = label },
+        onClick = onClick,
     ) {
-        Text(label, fontSize = fontSizeSp.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(
+            text = label,
+            color = SoftWhite,
+            fontSize = fontSizeSp.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -373,13 +497,14 @@ private fun CountrySelector(
     onNext: () -> Unit,
     countryWidthDp: Int = 190,
 ) {
+    val theme = LocalOrbitTheme.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            color = SoftWhite,
+            color = theme.textSecondary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.width(88.dp),
@@ -390,13 +515,13 @@ private fun CountrySelector(
                 .width(countryWidthDp.dp)
                 .height(40.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(DeepNavy.copy(alpha = 0.34f))
-                .border(2.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(18.dp)),
+                .background(theme.hudFill)
+                .border(2.dp, theme.hudBorder.copy(alpha = 0.70f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = country,
-                color = SoftWhite,
+                color = theme.textPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
@@ -437,18 +562,24 @@ private fun FeedbackBanner(text: String, kind: FeedbackKind) {
 
 @Composable
 private fun StatChip(label: String, value: String, color: Color, widthDp: Int = 112) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val theme = LocalOrbitTheme.current
+    ClaySurface(
+        color = color,
+        shape = RoundedCornerShape(18.dp),
+        borderWidthDp = 3,
+        borderColor = theme.hudBorder.copy(alpha = 0.78f),
         modifier = Modifier
             .width(widthDp.dp)
-            .height(54.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(color.copy(alpha = 0.82f))
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .height(54.dp),
     ) {
-        Text(label, color = SoftWhite.copy(alpha = 0.78f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+        ) {
+            Text(label, color = SoftWhite.copy(alpha = 0.78f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -476,6 +607,155 @@ private fun LeaderboardRows(entries: List<ScoreEntry>, compact: Boolean = false)
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ThemeTileEmblem(index: Int, heightDp: Int) {
+    val theme = LocalOrbitTheme.current
+    val emblemSize = if (heightDp < 50) 14 else if (heightDp < 70) 20 else 28
+    Canvas(modifier = Modifier.size(emblemSize.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val ink = Color.Black.copy(alpha = 0.30f)
+        val light = Color.White.copy(alpha = 0.46f)
+
+        fun bolt(color: Color) {
+            val path = Path().apply {
+                moveTo(cx + w * 0.08f, h * 0.04f)
+                lineTo(cx - w * 0.17f, h * 0.52f)
+                lineTo(cx - w * 0.01f, h * 0.52f)
+                lineTo(cx - w * 0.10f, h * 0.96f)
+                lineTo(cx + w * 0.20f, h * 0.41f)
+                lineTo(cx + w * 0.03f, h * 0.41f)
+                close()
+            }
+            drawPath(path, color)
+        }
+
+        fun diamond(color: Color) {
+            val path = Path().apply {
+                moveTo(cx, h * 0.08f)
+                lineTo(w * 0.88f, cy)
+                lineTo(cx, h * 0.92f)
+                lineTo(w * 0.12f, cy)
+                close()
+            }
+            drawPath(path, color)
+        }
+
+        fun crown(color: Color) {
+            val path = Path().apply {
+                moveTo(w * 0.16f, h * 0.76f)
+                lineTo(w * 0.20f, h * 0.35f)
+                lineTo(w * 0.39f, h * 0.58f)
+                lineTo(cx, h * 0.22f)
+                lineTo(w * 0.61f, h * 0.58f)
+                lineTo(w * 0.80f, h * 0.35f)
+                lineTo(w * 0.84f, h * 0.76f)
+                close()
+            }
+            drawPath(path, color)
+        }
+
+        fun flame(color: Color) {
+            val path = Path().apply {
+                moveTo(cx, h * 0.06f)
+                cubicTo(w * 0.76f, h * 0.30f, w * 0.77f, h * 0.58f, cx, h * 0.94f)
+                cubicTo(w * 0.20f, h * 0.62f, w * 0.29f, h * 0.34f, cx, h * 0.06f)
+                close()
+            }
+            drawPath(path, color)
+        }
+
+        fun leaf(color: Color) {
+            val path = Path().apply {
+                moveTo(w * 0.18f, h * 0.76f)
+                cubicTo(w * 0.16f, h * 0.30f, w * 0.50f, h * 0.08f, w * 0.86f, h * 0.15f)
+                cubicTo(w * 0.82f, h * 0.61f, w * 0.52f, h * 0.84f, w * 0.18f, h * 0.76f)
+                close()
+            }
+            drawPath(path, color)
+            drawLine(ink, Offset(w * 0.24f, h * 0.72f), Offset(w * 0.76f, h * 0.24f), strokeWidth = w * 0.035f, cap = StrokeCap.Round)
+        }
+
+        fun snowflake(color: Color) {
+            for (arm in 0 until 6) {
+                val angle = Math.toRadians((arm * 60).toDouble())
+                val dx = (kotlin.math.cos(angle) * w * 0.34f).toFloat()
+                val dy = (kotlin.math.sin(angle) * h * 0.34f).toFloat()
+                drawLine(color, Offset(cx - dx, cy - dy), Offset(cx + dx, cy + dy), strokeWidth = w * 0.045f, cap = StrokeCap.Round)
+            }
+        }
+
+        fun halo(color: Color) {
+            drawCircle(color, radius = w * 0.31f, center = Offset(cx, cy), style = Stroke(width = w * 0.09f))
+        }
+
+        fun sparkle(color: Color) {
+            diamond(color)
+            drawLine(color, Offset(cx, h * 0.02f), Offset(cx, h * 0.98f), strokeWidth = w * 0.025f)
+            drawLine(color, Offset(w * 0.02f, cy), Offset(w * 0.98f, cy), strokeWidth = w * 0.025f)
+        }
+
+        fun consoleMark(color: Color) {
+            drawCircle(color, radius = w * 0.28f, center = Offset(cx, cy), style = Stroke(width = w * 0.045f))
+            drawLine(color, Offset(cx, h * 0.08f), Offset(cx, h * 0.28f), strokeWidth = w * 0.04f)
+            drawLine(color, Offset(cx, h * 0.72f), Offset(cx, h * 0.92f), strokeWidth = w * 0.04f)
+            drawLine(color, Offset(w * 0.08f, cy), Offset(w * 0.28f, cy), strokeWidth = w * 0.04f)
+            drawLine(color, Offset(w * 0.72f, cy), Offset(w * 0.92f, cy), strokeWidth = w * 0.04f)
+        }
+
+        when (theme.motif) {
+            OrbitMotif.Skull -> when (index % 6) {
+                0 -> bolt(light)
+                1 -> consoleMark(light)
+                2 -> diamond(light)
+                3 -> {
+                    drawLine(light, Offset(w * 0.20f, h * 0.20f), Offset(w * 0.80f, h * 0.80f), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+                    drawLine(light, Offset(w * 0.80f, h * 0.20f), Offset(w * 0.20f, h * 0.80f), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+                }
+                4 -> crown(light)
+                else -> flame(light)
+            }
+            OrbitMotif.Synthwave -> when (index % 5) {
+                0 -> sparkle(light)
+                1 -> {
+                    drawLine(light, Offset(w * 0.25f, h * 0.25f), Offset(w * 0.62f, cy), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                    drawLine(light, Offset(w * 0.62f, cy), Offset(w * 0.25f, h * 0.75f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                }
+                2 -> diamond(light)
+                3 -> {
+                    drawCircle(light, radius = w * 0.13f, center = Offset(cx, h * 0.30f))
+                    drawLine(light, Offset(cx, h * 0.45f), Offset(cx, h * 0.78f), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+                }
+                else -> bolt(light)
+            }
+            OrbitMotif.Grove -> leaf(light)
+            OrbitMotif.Angelic -> when (index % 3) {
+                0 -> halo(light)
+                1 -> leaf(light)
+                else -> sparkle(light)
+            }
+            OrbitMotif.Demonic -> when (index % 3) {
+                0 -> flame(light)
+                1 -> {
+                    drawLine(light, Offset(w * 0.25f, h * 0.80f), Offset(w * 0.28f, h * 0.18f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                    drawLine(light, Offset(w * 0.75f, h * 0.80f), Offset(w * 0.72f, h * 0.18f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                }
+                else -> bolt(light)
+            }
+            OrbitMotif.Ice -> when (index % 3) {
+                0 -> snowflake(light)
+                1 -> diamond(light)
+                else -> sparkle(light)
+            }
+            OrbitMotif.Console -> consoleMark(light)
+            OrbitMotif.Split -> if (index % 2 == 0) halo(light) else flame(light)
+            OrbitMotif.Minimal -> drawCircle(light, radius = w * 0.09f, center = Offset(cx, cy))
         }
     }
 }
@@ -510,25 +790,29 @@ private fun OrbitTileButton(
     }
     val popScale = tilePopScale(index, expansionMilestone, expansionProgress)
     val radius = if (heightDp < 70) 22.dp else 26.dp
-    Button(
-        onClick = { onTap(index) },
+    ClaySurface(
+        color = tileColor,
         enabled = interactive,
-        size = ButtonDefaults.Regular,
         shape = RoundedCornerShape(radius),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = tileColor,
-            contentColor = tileTextColor,
-        ),
+        borderWidthDp = when {
+            isTapFlash -> 5
+            isActive -> 4
+            else -> 2
+        },
+        borderColor = when {
+            isTapFlash -> Color.White.copy(alpha = 0.92f)
+            isActive -> Color.White.copy(alpha = 0.72f)
+            else -> Color.White.copy(alpha = 0.38f)
+        },
         modifier = Modifier
             .size(width = widthDp.dp, height = heightDp.dp)
             .scale(popScale)
-            .border(
-                width = if (isTapFlash) 5.dp else 0.dp,
-                color = Color.White.copy(alpha = if (isTapFlash) 0.9f else 0f),
-                shape = RoundedCornerShape(radius),
-            )
             .semantics { contentDescription = "Pattern tile ${index + 1}" },
+        onClick = { onTap(index) },
     ) {
+        if (!isActive && !isTapFlash) {
+            ThemeTileEmblem(index = index, heightDp = heightDp)
+        }
         Text(
             text = when {
                 isTapFlash && tapFlashKind == FeedbackKind.Correct -> "YES"
@@ -536,6 +820,7 @@ private fun OrbitTileButton(
                 isActive -> activeStep.toString()
                 else -> ""
             },
+            color = tileTextColor,
             fontSize = when {
                 heightDp < 50 -> if (isActive || isTapFlash) 14.sp else 10.sp
                 heightDp < 70 -> if (isActive || isTapFlash) 19.sp else 14.sp
@@ -565,8 +850,9 @@ private fun OrbitalPatternLayout(
 ) {
     val tileCount = if (capNineTiles) 9 else tileCountForLevel(level)
     val compact = dualBoard || forceCompact || tileCount > 21
-    val coreWidth = if (dualBoard) 78 else if (forceCompact) 118 else if (compact) 132 else 142
-    val coreHeight = if (dualBoard) 44 else if (forceCompact) 68 else if (compact) 74 else 80
+    val wideOpeningBoard = !dualBoard && !forceCompact && tileCount <= 9
+    val coreWidth = if (dualBoard) 78 else if (forceCompact) 118 else if (wideOpeningBoard) 190 else if (compact) 132 else 142
+    val coreHeight = if (dualBoard) 44 else if (forceCompact) 68 else if (wideOpeningBoard) 84 else if (compact) 74 else 80
     val innerSideWidth = if (dualBoard) 38 else if (forceCompact) 56 else if (compact) 66 else 76
     val innerSideHeight = if (dualBoard) 42 else if (forceCompact) 62 else if (compact) 70 else 76
     val innerHorizontalWidth = if (dualBoard) 68 else if (forceCompact) 102 else if (compact) 118 else 132
@@ -593,11 +879,20 @@ private fun OrbitalPatternLayout(
         )
     }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
+    val theme = LocalOrbitTheme.current
+    val trayShape = RoundedCornerShape(theme.trayCornerDp.dp)
+    Box(
+        modifier = Modifier
+            .clip(trayShape)
+            .background(Brush.verticalGradient(theme.trayColors))
+            .border(10.dp, Brush.linearGradient(theme.frameColors), trayShape)
+            .padding(horizontal = if (dualBoard) 8.dp else 14.dp, vertical = if (dualBoard) 7.dp else 12.dp),
     ) {
-        if (tileCount >= 30) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
+        ) {
+            if (tileCount >= 30) {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 tile(27, outerHorizontalWidth, outerHorizontalHeight)
                 tile(28, outerHorizontalWidth, outerHorizontalHeight)
@@ -660,11 +955,12 @@ private fun OrbitalPatternLayout(
                 tile(20, innerHorizontalWidth, innerHorizontalHeight)
             }
         }
-        if (tileCount >= 33) {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                tile(30, outerHorizontalWidth, outerHorizontalHeight)
-                tile(31, outerHorizontalWidth, outerHorizontalHeight)
-                tile(32, outerHorizontalWidth, outerHorizontalHeight)
+            if (tileCount >= 33) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    tile(30, outerHorizontalWidth, outerHorizontalHeight)
+                    tile(31, outerHorizontalWidth, outerHorizontalHeight)
+                    tile(32, outerHorizontalWidth, outerHorizontalHeight)
+                }
             }
         }
     }
@@ -676,6 +972,8 @@ private fun OrbitalPatternLayout(
 private fun OpponentSidePanel(
     opponentName: String,
     opponentCountry: String,
+    opponentThemeName: String,
+    opponentAccent: Color,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -683,8 +981,8 @@ private fun OpponentSidePanel(
         modifier = Modifier
             .width(210.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(DeepNavy.copy(alpha = 0.42f))
-            .border(3.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(listOf(opponentAccent.copy(alpha = 0.30f), DeepNavy.copy(alpha = 0.58f))))
+            .border(4.dp, opponentAccent.copy(alpha = 0.78f), RoundedCornerShape(28.dp))
             .padding(14.dp),
     ) {
         Text(
@@ -720,6 +1018,13 @@ private fun OpponentSidePanel(
             color = BonusGold,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "Theme: $opponentThemeName",
+            color = opponentAccent,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
         )
         Text(
@@ -822,6 +1127,8 @@ private fun MatchLobbyContent(
     playerOne: String,
     playerTwo: String,
     opponentCountry: String,
+    opponentThemeName: String,
+    opponentAccent: Color,
     showOpponentPanel: Boolean,
     onStart: () -> Unit,
 ) {
@@ -859,7 +1166,7 @@ private fun MatchLobbyContent(
                 )
                 MenuButton("Start synchronized duel", FriendPurple, onStart, widthDp = 330, heightDp = 66, fontSizeSp = 20)
             }
-            OpponentSidePanel(playerTwo, opponentCountry)
+            OpponentSidePanel(playerTwo, opponentCountry, opponentThemeName, opponentAccent)
         }
     } else {
         Column(
@@ -902,9 +1209,15 @@ private fun MatchLobbyContent(
 private fun HomeContent(
     soloName: String,
     playerCountry: String,
+    playerIdentity: String,
+    playerTheme: String,
     onNameChange: (String) -> Unit,
     onPreviousCountry: () -> Unit,
     onNextCountry: () -> Unit,
+    onPreviousIdentity: () -> Unit,
+    onNextIdentity: () -> Unit,
+    onPreviousTheme: () -> Unit,
+    onNextTheme: () -> Unit,
     onStartSolo: () -> Unit,
     onFindMatch: () -> Unit,
     onPlayWithFriend: () -> Unit,
@@ -918,7 +1231,7 @@ private fun HomeContent(
             value = soloName,
             onValueChange = onNameChange,
             modifier = Modifier
-                .width(430.dp)
+                .width(540.dp)
                 .semantics { contentDescription = "Player name" },
             placeholder = { Text("Enter username") },
             supportingText = { Text("Your username and country appear in local matches.", color = SoftWhite) },
@@ -936,14 +1249,28 @@ private fun HomeContent(
             country = playerCountry,
             onPrevious = onPreviousCountry,
             onNext = onNextCountry,
-            countryWidthDp = 210,
+            countryWidthDp = 250,
         )
-        MenuButton("Start solo memory run", StartMint, onStartSolo, widthDp = 360, heightDp = 58, fontSizeSp = 21)
+        CountrySelector(
+            label = "Identity",
+            country = playerIdentity,
+            onPrevious = onPreviousIdentity,
+            onNext = onNextIdentity,
+            countryWidthDp = 250,
+        )
+        CountrySelector(
+            label = "Theme",
+            country = playerTheme,
+            onPrevious = onPreviousTheme,
+            onNext = onNextTheme,
+            countryWidthDp = 250,
+        )
+        MenuButton("Start solo memory run", StartMint, onStartSolo, widthDp = 460, heightDp = 66, fontSizeSp = 23)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MenuButton("Find match", FriendPurple, onFindMatch, widthDp = 176, heightDp = 50, fontSizeSp = 17)
-            MenuButton("Play with friend", LeaderboardBlue, onPlayWithFriend, widthDp = 196, heightDp = 50, fontSizeSp = 17)
+            MenuButton("Find match", FriendPurple, onFindMatch, widthDp = 220, heightDp = 56, fontSizeSp = 18)
+            MenuButton("Play with friend", LeaderboardBlue, onPlayWithFriend, widthDp = 240, heightDp = 56, fontSizeSp = 18)
         }
-        MenuButton("Exit", WrongRose, onExit, widthDp = 150, heightDp = 44, fontSizeSp = 16)
+        MenuButton("Exit", WrongRose, onExit, widthDp = 170, heightDp = 48, fontSizeSp = 17)
         Text(
             text = "Memorize the color order, beat the clock, and expand your orbit. Tiles unlock through level 30; after that, only the pattern length keeps growing.",
             color = SoftWhite,
@@ -968,29 +1295,44 @@ private fun TimerClock(
         ratio <= 0.45f -> BonusGold
         else -> CorrectGreen
     }
+    val theme = LocalOrbitTheme.current
     Box(
-        modifier = Modifier.size(78.dp),
+        modifier = Modifier.size(94.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(78.dp)
+                .size(94.dp)
+                .shadow(10.dp, CircleShape)
                 .clip(CircleShape)
-                .background(DeepNavy.copy(alpha = 0.48f))
-                .border(5.dp, ringColor, CircleShape),
+                .background(Brush.verticalGradient(theme.timerBezelColors))
+                .border(2.dp, theme.accent.copy(alpha = 0.72f), CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(theme.hudFill)
+                .border(6.dp, ringColor, CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent))),
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "TIME",
-                color = SoftWhite.copy(alpha = 0.72f),
-                fontSize = 9.sp,
+                color = theme.textSecondary.copy(alpha = 0.78f),
+                fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = clockText(remainingMs, active),
-                color = SoftWhite,
-                fontSize = 21.sp,
+                color = theme.textPrimary,
+                fontSize = 23.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
             )
@@ -1234,6 +1576,17 @@ fun HomeStage() {
 
     var soloName by remember { mutableStateOf(prefs.getString("player_name", "").orEmpty()) }
     var playerCountryIndex by remember { mutableStateOf(prefs.getInt("player_country_index", 0).coerceIn(0, CountryOptions.lastIndex)) }
+    var playerIdentityIndex by remember {
+        mutableStateOf(
+            prefs.getInt("player_identity_index", PlayerIdentity.PreferNotToSay.ordinal)
+                .coerceIn(0, PlayerIdentity.values().lastIndex),
+        )
+    }
+    var themeOverride by remember { mutableStateOf(prefs.getBoolean("player_theme_override", false)) }
+    var selectedThemeIndex by remember {
+        mutableStateOf(prefs.getInt("player_theme_index", OrbitThemes.recommendedIndex(PlayerIdentity.values()[playerIdentityIndex])).coerceIn(0, OrbitThemes.all.lastIndex))
+    }
+    var opponentThemeIndex by remember { mutableStateOf(Random.nextInt(OrbitThemes.all.size)) }
     var friendCountryIndex by remember { mutableStateOf(0) }
     var directoryPlayers by remember { mutableStateOf(decodePlayerDirectory(prefs.getString("player_directory", "")).ifEmpty { defaultPlayerDirectory() }) }
     var addFriendName by remember { mutableStateOf("") }
@@ -1518,6 +1871,22 @@ fun HomeStage() {
         prefs.edit().putInt("player_country_index", playerCountryIndex).apply()
     }
 
+    fun shiftPlayerIdentity(delta: Int) {
+        playerIdentityIndex = (playerIdentityIndex + delta + PlayerIdentity.values().size) % PlayerIdentity.values().size
+        prefs.edit().putInt("player_identity_index", playerIdentityIndex).apply()
+    }
+
+    fun shiftSelectedTheme(delta: Int) {
+        val identity = PlayerIdentity.values()[playerIdentityIndex]
+        val baseIndex = if (themeOverride) selectedThemeIndex else OrbitThemes.recommendedIndex(identity)
+        selectedThemeIndex = (baseIndex + delta + OrbitThemes.all.size) % OrbitThemes.all.size
+        themeOverride = true
+        prefs.edit()
+            .putInt("player_theme_index", selectedThemeIndex)
+            .putBoolean("player_theme_override", true)
+            .apply()
+    }
+
     fun shiftFriendCountry(delta: Int) {
         friendCountryIndex = (friendCountryIndex + delta + CountryOptions.size) % CountryOptions.size
     }
@@ -1551,6 +1920,7 @@ fun HomeStage() {
     fun selectOpponent(opponent: PlayerDirectoryEntry) {
         friendOneName = cleanPlayerName(soloName).ifEmpty { "Player 1" }
         friendTwoName = opponent.name
+        opponentThemeIndex = Random.nextInt(OrbitThemes.all.size)
         phase = GamePhase.FriendMatch
         statusText = "Local match found with ${opponent.name} from ${opponent.country}."
     }
@@ -1689,7 +2059,10 @@ fun HomeStage() {
         }
     }
 
-    val panelShape = RoundedCornerShape(36.dp)
+    val playerIdentity = PlayerIdentity.values()[playerIdentityIndex]
+    val effectiveThemeIndex = if (themeOverride) selectedThemeIndex else OrbitThemes.recommendedIndex(playerIdentity)
+    val currentTheme = OrbitThemes.byIndex(effectiveThemeIndex)
+    val panelShape = RoundedCornerShape(currentTheme.frameCornerDp.dp)
     val gamePanelSize = panelSize(1000.dp, 800.dp)
     SpatialView(
         attachments = {
@@ -1698,15 +2071,35 @@ fun HomeStage() {
                 size = gamePanelSize,
                 alignment = AttachmentPanelComponent.Alignment.CENTER,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 1000.dp, height = 800.dp)
-                        .clip(panelShape)
-                        .background(Brush.verticalGradient(listOf(PanelSky, PanelViolet)))
-                        .border(4.dp, Color.White.copy(alpha = 0.52f), panelShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
+                CompositionLocalProvider(LocalOrbitTheme provides currentTheme) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 1000.dp, height = 800.dp)
+                            .clip(panelShape)
+                            .border(14.dp, Brush.linearGradient(currentTheme.frameColors), panelShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        OrbitThemeBackdrop(
+                            theme = currentTheme,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(11.dp)
+                                .border(
+                                    3.dp,
+                                    Brush.linearGradient(
+                                        listOf(
+                                            currentTheme.frameColors[0].copy(alpha = 0.82f),
+                                            currentTheme.frameColors[3].copy(alpha = 0.52f),
+                                            currentTheme.frameColors[1].copy(alpha = 0.72f),
+                                        ),
+                                    ),
+                                    RoundedCornerShape((currentTheme.frameCornerDp - 8).dp),
+                                ),
+                        )
+                        Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                         modifier = Modifier
@@ -1716,7 +2109,7 @@ fun HomeStage() {
                     ) {
                         Text(
                             text = "Orbit Tap Patterns",
-                            color = SoftWhite,
+                            color = currentTheme.textPrimary,
                             fontSize = 38.sp,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center,
@@ -1724,7 +2117,7 @@ fun HomeStage() {
                         )
                         Text(
                             text = statusText,
-                            color = SoftWhite,
+                            color = currentTheme.textSecondary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
@@ -1742,12 +2135,18 @@ fun HomeStage() {
                                 GamePhase.Home -> HomeContent(
                                     soloName = soloName,
                                     playerCountry = CountryOptions[playerCountryIndex],
+                                    playerIdentity = playerIdentity.label,
+                                    playerTheme = currentTheme.displayName,
                                     onNameChange = {
                                         soloName = it.take(20)
                                         prefs.edit().putString("player_name", soloName).apply()
                                     },
                                     onPreviousCountry = { shiftPlayerCountry(-1) },
                                     onNextCountry = { shiftPlayerCountry(1) },
+                                    onPreviousIdentity = { shiftPlayerIdentity(-1) },
+                                    onNextIdentity = { shiftPlayerIdentity(1) },
+                                    onPreviousTheme = { shiftSelectedTheme(-1) },
+                                    onNextTheme = { shiftSelectedTheme(1) },
                                     onStartSolo = { startRun(soloName, PlayMode.Solo) },
                                     onFindMatch = { findQuickMatch() },
                                     onPlayWithFriend = { openFriendDirectory() },
@@ -1791,10 +2190,13 @@ fun HomeStage() {
                                     val playerOne = cleanPlayerName(friendOneName).ifEmpty { "Player 1" }
                                     val playerTwo = cleanPlayerName(friendTwoName).ifEmpty { "Player 2" }
                                     val opponentCountry = directoryPlayers.firstOrNull { it.name.equals(playerTwo, ignoreCase = true) }?.country ?: "Unknown country"
+                                    val opponentTheme = OrbitThemes.byIndex(opponentThemeIndex)
                                     MatchLobbyContent(
                                         playerOne = playerOne,
                                         playerTwo = playerTwo,
                                         opponentCountry = opponentCountry,
+                                        opponentThemeName = opponentTheme.displayName,
+                                        opponentAccent = opponentTheme.accent,
                                         showOpponentPanel = showOpponentSidePanel,
                                         onStart = { startFriendMatch() },
                                     )
@@ -2200,7 +2602,10 @@ fun HomeStage() {
                                             textAlign = TextAlign.Center,
                                             modifier = Modifier.width(560.dp),
                                         )
-                                        MenuButton("Play again", StartMint, { startRun(playerName, playMode) }, widthDp = 270, heightDp = 66, fontSizeSp = 21)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                            MenuButton("Home", LeaderboardBlue, { goHome() }, widthDp = 220, heightDp = 66, fontSizeSp = 21)
+                                            MenuButton("Play again", StartMint, { startRun(playerName, playMode) }, widthDp = 270, heightDp = 66, fontSizeSp = 21)
+                                        }
                                     }
                                 }
 
@@ -2267,6 +2672,7 @@ fun HomeStage() {
                     ) {
                         BottomNav({ goHome() }, { phase = GamePhase.Leaderboard }, { openFriendDirectory() })
                     }
+                    }
                 }
             }
         },
@@ -2278,6 +2684,7 @@ fun HomeStage() {
                 panel.components[TransformComponent::class.java]?.setPosition(Vector3(0f, 1.5f, -1.55f))
                 group.addChild(panel)
             }
+
         },
     )
 }
